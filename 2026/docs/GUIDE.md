@@ -1,4 +1,10 @@
-# Local walkthrough
+# Position lifecycle
+
+The NFT holder can close the loan. Interest accrues on the original principal without compounding. Settlement converts accrued interest into collateral and transfers it to the sponsor. Borrowed credit remains transferable independently of the NFT.
+
+A redemption burns the entire principal of a healthy position. For distressed loans, liquidation requires a sponsor reserve covering all principal. Interest is waived on liquidation. The sponsor receives at most 105% of principal value and the holder receives the excess. There is no multi-depositor pool or redemption ordering.
+
+## Local walkthrough
 
 Deploy.run initializes the contracts. LocalDemo.run also performs the interactions below. The broadcast sender owns the initial balances and roles. Amounts use base units unless scaled by ether.
 
@@ -13,52 +19,119 @@ Deploy.run initializes the contracts. LocalDemo.run also performs the interactio
         credit.approve(address(book), type(uint256).max);
         uint256 id = book.open(100 ether, 100 ether, 500);
         book.fund(100 ether, false);
-        
+
 ~~~
 
-## Interface notes
+## Contract reference
 
-@notice Each NFT represents one fixed-collateral loan. The borrower chooses 1 to 20 percent simple annual interest. A single stability sponsor deposits credit to cover whole liquidations. Redemption burns principal at the posted price on a healthy position.
-@notice Local demonstration asset. Anyone can mint, so never use it as live collateral.
-contract DemoAsset is ERC20 {
-@notice Create test balances in base units.
+### `faucet`
 
-- function faucet(address to, uint256 n) external {
-@notice The creating engine is the only issuer and settlement authority.
-contract Credit is ERC20 {
-@notice Issue principal or capitalized interest.
+Create test balances in base units.
 
-- function issue(address to, uint256 n) external {
-@notice Settle only the payer selected by the engine's repayment flow.
+~~~solidity
+function faucet(address to, uint256 n) external
+~~~
 
-- function settle(address from, uint256 n) external {
-contract PositionBook is ERC721, Ownable {
-@notice Publish local collateral price in 18-decimal units.
+### `issue`
 
-- function mark(uint256 value) external onlyOwner {
+Issue principal or capitalized interest.
 
-- function _fresh() private view {
-@notice Return principal plus unpaid simple interest accrued since opening.
+~~~solidity
+function issue(address to, uint256 n) external
+~~~
 
-- function debt(uint256 id) public view returns (uint256) {
-@notice Create an NFT position with at least 150 percent initial backing.
+### `settle`
 
-- function open(uint256 n, uint256 borrowed, uint256 bps) external returns (uint256 id) {
-@notice Repay principal in credit and interest in collateral at the current price.
+Settle only the payer selected by the engine's repayment flow.
 
-- function close(uint256 id) external {
+~~~solidity
+function settle(address from, uint256 n) external
+~~~
 
-- function _remove(uint256 id) private {
-@notice Deposit or withdraw the sponsor's stability capital.
+### `mark`
 
-- function fund(uint256 n, bool withdraw) external {
-@notice Offset a whole distressed loan. Unpaid interest is waived during liquidation.
+Publish local collateral price in 18-decimal units.
 
-- function liquidate(uint256 id) external {
-@notice Redeem the full principal of a healthy loan. Pay accrued interest to the sponsor.
+~~~solidity
+function mark(uint256 value) external onlyOwner
+~~~
 
-- function redeem(uint256 id, uint256 minOut) external {
+### `debt`
 
-## Reproduce measurements
+Return principal plus unpaid simple interest accrued since opening.
 
-Run forge snapshot to refresh .gas-snapshot. Compare numbers only with the same compiler, optimizer and test inputs. Use forge test -vvvv for per-call event and balance traces.
+~~~solidity
+function debt(uint256 id) public view returns (uint256)
+~~~
+
+### `open`
+
+Create an NFT position with at least 150 percent initial backing.
+
+~~~solidity
+function open(uint256 n, uint256 borrowed, uint256 bps) external returns (uint256 id)
+~~~
+
+### `close`
+
+Repay principal in credit and interest in collateral at the current price.
+
+~~~solidity
+function close(uint256 id) external
+~~~
+
+### `fund`
+
+Deposit or withdraw the sponsor's stability capital.
+
+~~~solidity
+function fund(uint256 n, bool withdraw) external
+~~~
+
+### `liquidate`
+
+Offset a whole distressed loan. Unpaid interest is waived during liquidation.
+
+~~~solidity
+function liquidate(uint256 id) external
+~~~
+
+### `redeem`
+
+Redeem the full principal of a healthy loan. Pay accrued interest to the sponsor.
+
+~~~solidity
+function redeem(uint256 id, uint256 minOut) external
+~~~
+
+## Reproduce verification
+
+Use `forge test --match-contract Boundaries -vvvv` for edge cases and `forge test --match-contract Suite` for the complete workflow, fuzz cases and invariants. Run `forge coverage` and inspect the row for `src/PositionBook.sol`. The combined total also includes dependency code. A passing invariant only checks the property written in the test over the generated calls.
+
+Local verification used Forge 1.3.5 and Solidity 0.8.30 with the Cancun EVM and 200 optimizer runs. The configuration targets Solidity 0.8.39. Regenerate gas measurements with `forge snapshot` when changing the compiler.
+
+## Continuous integration configuration
+
+The following workflow is provided for review. It is inactive until installed at `.github/workflows/portfolio.yml` in the repository root.
+
+~~~yaml
+name: Portfolio checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - run: |
+          if [ -d 2026 ]; then cd 2026; fi
+          make deps check demo
+          forge test --gas-report
+          forge coverage
+~~~
