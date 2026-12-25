@@ -1,3 +1,4 @@
+Boundaries:testBoundaries() (gas: 368337)
 Suite:invariantAccounting() (runs: 64, calls: 2048, reverts: 1678)
-Suite:testFuzzClose(uint16) (runs: 1000, Î¼: 245997, ~: 246197)
+Suite:testFuzzClose(uint16) (runs: 1000, μ: 245997, ~: 246197)
 Suite:testWorkflow() (gas: 501054)
